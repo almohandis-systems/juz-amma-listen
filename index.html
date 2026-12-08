@@ -112,8 +112,7 @@ header{display:none}
  font-family:'Scheherazade',serif;font-size:13px;color:#0b4f3a;line-height:1.9;white-space:nowrap}
 .pill.jz{color:#8a7440}
 .ln{line-height:1.6}
-.ln.jx{display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap;direction:rtl}
-.ln.jx .v{flex:0 0 auto}
+.ln.jx{display:block;white-space:nowrap;direction:rtl;text-align:right}
 footer{display:none}
 .bandbar{height:1.5em}
 .ln.band{margin:4px 0 2px}
@@ -289,14 +288,80 @@ function justifyLines(box){
       if (n.nodeType === 3){
         n.textContent.split(/\s+/).forEach(function(w){
           if (!w) return;
-          var sp = document.createElement('span'); sp.className = 'v w'; sp.textContent = w;
-          frag.appendChild(sp); last = sp;
+          var sp = document.createElement('span'); sp.className = 'v w';
+          sp.setAttribute('data-o', w); sp.textContent = w;
+          frag.appendChild(sp); frag.appendChild(document.createTextNode(' '));
+          last = sp;
         });
         return;
       }
       if (n.nodeType === 1){ frag.appendChild(n); last = n; }
     });
     ln.innerHTML = ''; ln.appendChild(frag); ln.classList.add('jx');
+  });
+}
+
+var KPROBE = null;
+var NOJOIN = 'اأإآدذرزوؤةىءـ';
+function isArabicLetter(ch){
+  var c = ch.charCodeAt(0);
+  if (c >= 0x0621 && c <= 0x064A) return NOJOIN.indexOf(ch) < 0;
+  if (c >= 0x0671 && c <= 0x06D3) return true;
+  return false;
+}
+function kashidaFill(box){
+  var lns = [].slice.call(box.querySelectorAll('.ln'));
+  var W = box.clientWidth;
+  if (!KPROBE){ KPROBE = document.createElement('span');
+    KPROBE.style.cssText = "position:absolute;left:-9999px;top:0;white-space:nowrap;font-family:'Scheherazade',serif";
+    document.body.appendChild(KPROBE); }
+  lns.forEach(function(ln){
+    if (!ln.classList.contains('jx')) return;
+    var words = [].slice.call(ln.querySelectorAll('.w'));
+    words.forEach(function(w){ if (w.firstChild && w.firstChild.nodeType === 3) w.firstChild.nodeValue = w.getAttribute('data-o'); });
+    ln.style.wordSpacing = '0px';
+    var natural = ln.scrollWidth;
+    if (natural > W + 1) return;
+    var extra = W - natural;
+    if (extra < 2) return;
+    KPROBE.style.fontSize = ln.style.fontSize || getComputedStyle(ln).fontSize;
+    KPROBE.textContent = 'ـ';
+    var kw = KPROBE.getBoundingClientRect().width;
+    if (!kw) return;
+    var need = Math.min(Math.floor(extra / kw), 240);
+    if (need < 1) { ln.style.wordSpacing = Math.min(2, extra / Math.max(1, words.length - 1)).toFixed(2) + 'px'; return; }
+    var cands = [];
+    words.forEach(function(w){
+      var t = w.getAttribute('data-o');
+      for (var i = 1; i < t.length; i++){
+        if (isArabicLetter(t.charAt(i - 1)) && isArabicLetter(t.charAt(i))) cands.push([w, i, 0]);
+      }
+    });
+    if (!cands.length) return;
+    var placed = 0, round = 0;
+    while (placed < need && round < 4){
+      for (var c = 0; c < cands.length && placed < need; c++){
+        var cd = cands[c];
+        if (cd[2] > round) continue;
+        cd[2]++; placed++;
+        var t = cd[0].getAttribute('data-o');
+        var cuts = [];
+        for (var q = 0; q < cands.length; q++){
+          if (cands[q][0] === cd[0] && cands[q][2] > 0) cuts.push(cands[q][1]);
+        }
+        cuts.sort(function(a,b){ return b - a; });
+        var out = t;
+        cuts.forEach(function(idx, k){
+          var reps = 0;
+          for (var q2 = 0; q2 < cands.length; q2++){ if (cands[q2][0] === cd[0] && cands[q2][1] === idx) reps = cands[q2][2]; }
+          out = out.slice(0, idx) + new Array(reps + 1).join('ـ') + out.slice(idx);
+        });
+        if (cd[0].firstChild && cd[0].firstChild.nodeType === 3) cd[0].firstChild.nodeValue = out;
+      }
+      round++;
+    }
+    var residual = W - ln.scrollWidth;
+    if (residual > 0 && words.length > 1) ln.style.wordSpacing = Math.min(1.6, residual / (words.length - 1)).toFixed(2) + 'px';
   });
 }
 
@@ -335,6 +400,7 @@ function fitPage(){
   var tot = 0;
   for (i = 0; i < lns.length; i++) tot += lns[i].offsetHeight;
   box.style.justifyContent = (tot < H * 0.62) ? 'center' : 'flex-start';
+  kashidaFill(box);
   box.setAttribute('data-fs', fs.toFixed(1));
   function cw(el){ return el ? el.clientWidth : -1; }
   box.setAttribute('data-dbg', [W, mx, fs.toFixed(1), cw(document.body), cw(document.querySelector('main')),
