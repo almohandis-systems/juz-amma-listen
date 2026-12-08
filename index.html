@@ -353,68 +353,72 @@ function joinsForward(ch){
 }
 function kashidaFill(box){
   var lns = [].slice.call(box.querySelectorAll('.ln'));
-  var W = box.clientWidth;
-  if (!KPROBE){ KPROBE = document.createElement('span');
-    KPROBE.style.cssText = "position:absolute;left:-9999px;top:0;white-space:nowrap;font-family:'Scheherazade',serif";
-    document.body.appendChild(KPROBE); }
+  var _cs = getComputedStyle(box);
+  var W = box.clientWidth - (parseFloat(_cs.paddingLeft) || 0) - (parseFloat(_cs.paddingRight) || 0) - 16;
+  if (!W) return;
+  var WAQF = /[ۖ-ۜ۞-ۤۧ-ۭ]/;
   lns.forEach(function(ln){
     if (!ln.classList.contains('jx')) return;
-    var words = [].slice.call(ln.querySelectorAll('.w'));
-    words.forEach(function(w){ if (w.firstChild && w.firstChild.nodeType === 3) w.firstChild.nodeValue = w.getAttribute('data-o'); });
+    var nodes = [], tw = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT, null, false), nd;
+    while ((nd = tw.nextNode())){ if (nd.nodeValue && /[؀-ۿ]/.test(nd.nodeValue)) nodes.push(nd); }
+    if (!nodes.length) return;
+    if (!ln.__kbase || ln.__kbase.length !== nodes.length) ln.__kbase = nodes.map(function(n){ return n.nodeValue; });
+    var base = ln.__kbase;
+    nodes.forEach(function(n, i){ n.nodeValue = base[i]; });
     ln.style.wordSpacing = '0px';
-    var _d = ln.style.display;
-    ln.style.display = 'inline-block';
-    var natural = ln.getBoundingClientRect().width;
-    ln.style.display = _d;
-    if (natural > W + 1) return;
-    var extra = W - natural;
-    if (extra < 2) return;
-    KPROBE.style.fontSize = ln.style.fontSize || getComputedStyle(ln).fontSize;
-    KPROBE.textContent = 'ـ';
-    var kw = KPROBE.getBoundingClientRect().width;
-    if (!kw) return;
-    var need = Math.min(Math.floor(extra / kw), 240);
-    if (need < 1) { ln.style.wordSpacing = Math.min(2, extra / Math.max(1, words.length - 1)).toFixed(2) + 'px'; ln.style.textAlign = 'right'; ln.style.textAlignLast = 'right'; return; }
-    var cands = [];
-    words.forEach(function(w){
-      var t = w.getAttribute('data-o');
-      for (var i = 1; i < t.length; i++){
-        if (isArabicLetter(t.charAt(i - 1)) && joinsForward(t.charAt(i - 1)) && isArabicLetter(t.charAt(i))) cands.push([w, i, 0]);
+    var _w = ln.style.width;
+    function natWidth(){
+      var sp = document.createElement('span');
+      var cs = getComputedStyle(ln);
+      sp.style.cssText = 'display:inline-block;white-space:nowrap;position:absolute;visibility:hidden;top:0;left:0;direction:rtl';
+      sp.style.fontFamily = cs.fontFamily; sp.style.fontSize = cs.fontSize; sp.style.fontWeight = cs.fontWeight;
+      sp.innerHTML = ln.innerHTML;
+      box.appendChild(sp);
+      var v = sp.getBoundingClientRect().width;
+      box.removeChild(sp);
+      return v;
+    }
+    var w0 = natWidth();
+    if (w0 >= W * 0.985) return;
+    var cands = [], nWords = 0;
+    nodes.forEach(function(n, ni){
+      var t = base[ni], re = /\S+/g, m;
+      while ((m = re.exec(t))){
+        var word = m[0], off = m.index;
+        nWords++;
+        if (WAQF.test(word)) continue;
+        var pos = [];
+        for (var i = 0; i < word.length; i++){ if (isArabicLetter(word.charAt(i))) pos.push(i); }
+        for (var q = 0; q < pos.length - 1; q++){
+          var a = pos[q], c = pos[q + 1];
+          if (joinsForward(word.charAt(a))) cands.push([ni, off + c]);
+        }
       }
     });
     if (!cands.length) return;
-    var placed = 0, round = 0;
-    while (placed < need && round < 4){
-      for (var c = 0; c < cands.length && placed < need; c++){
-        var cd = cands[c];
-        if (cd[2] > round) continue;
-        cd[2]++; placed++;
-        var t = cd[0].getAttribute('data-o');
-        var cuts = [];
-        for (var q = 0; q < cands.length; q++){
-          if (cands[q][0] === cd[0] && cands[q][2] > 0) cuts.push(cands[q][1]);
+    var per = nodes.map(function(){ return {}; });
+    function render(total){
+      per = nodes.map(function(){ return {}; });
+      for (var j = 0; j < total; j++){ var cd = cands[j % cands.length]; per[cd[0]][cd[1]] = (per[cd[0]][cd[1]] || 0) + 1; }
+      for (var j2 = 0; j2 < nodes.length; j2++){
+        var m2 = per[j2], idxs = Object.keys(m2);
+        if (!idxs.length){ nodes[j2].nodeValue = base[j2]; continue; }
+        idxs.sort(function(a, b){ return b - a; });
+        var out = base[j2];
+        for (var q2 = 0; q2 < idxs.length; q2++){
+          var ix = +idxs[q2], r = '', k2 = m2[ix];
+          while (k2-- > 0) r += 'ـ';
+          out = out.slice(0, ix) + r + out.slice(ix);
         }
-        cuts.sort(function(a,b){ return b - a; });
-        var out = t;
-        cuts.forEach(function(idx, k){
-          var reps = 0;
-          for (var q2 = 0; q2 < cands.length; q2++){ if (cands[q2][0] === cd[0] && cands[q2][1] === idx) reps = cands[q2][2]; }
-          out = out.slice(0, idx) + new Array(reps + 1).join('ـ') + out.slice(idx);
-        });
-        if (cd[0].firstChild && cd[0].firstChild.nodeType === 3) cd[0].firstChild.nodeValue = out;
+        nodes[j2].nodeValue = out;
       }
-      round++;
     }
-    if (ln.scrollWidth > W + 0.5){
-      words.forEach(function(w){ if (w.firstChild && w.firstChild.nodeType === 3) w.firstChild.nodeValue = w.getAttribute('data-o'); });
-      ln.style.wordSpacing = '0px';
-      ln.style.textAlign = 'right';
-      ln.style.textAlignLast = 'right';
-      return;
+    var target = W * 0.99, k = 0, w = w0, guard = 0;
+    while (k < 400 && w < target && guard++ < 900){
+      k++; render(k); w = natWidth();
+      if (w > W){ k--; render(k); break; }
     }
-    var residual = W - ln.scrollWidth;
-    if (residual > 0 && words.length > 1) ln.style.wordSpacing = Math.min(1.6, residual / (words.length - 1)).toFixed(2) + 'px';
-    if (ln.scrollWidth < W - 2){ ln.style.textAlign = 'right'; ln.style.textAlignLast = 'right'; }
+    if (k > 0 && w > W){ k = 0; render(0); }
   });
 }
 
@@ -423,7 +427,12 @@ function fitPage(){
   if (!box) return;
   var lns = [].slice.call(box.querySelectorAll('.ln'));
   if (!lns.length) return;
-  var W = box.clientWidth, H = box.clientHeight - 7;
+  lns.forEach(function(l){
+    if (!l.__kbase) return;
+    var tw = document.createTreeWalker(l, NodeFilter.SHOW_TEXT, null, false), nd, i = 0;
+    while ((nd = tw.nextNode())){ if (nd.nodeValue && /[؀-ۿ]/.test(nd.nodeValue)){ if (l.__kbase[i] !== undefined) nd.nodeValue = l.__kbase[i]; i++; } }
+  });
+  var W = box.clientWidth - 16, H = box.clientHeight - 7;
   if (!W) return;
   if (!H || H < 80) H = Math.max(120, window.innerHeight - box.getBoundingClientRect().top - 150);
   var probe = document.createElement('span');
@@ -493,9 +502,15 @@ function fitPage(){
     cw(document.querySelector('.pc-in')), window.innerWidth].join('|'));
   box.style.overflow = 'visible';
 }
-function fitSoon(){ setTimeout(fitPage, 0); setTimeout(fitPage, 250); }
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPage);
+function fitSoon(){ [0,120,400,900,1600].forEach(function(t){ setTimeout(fitPage, t); }); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPage).then(fitPage);
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function(){ fitPage(); });
+window.addEventListener('load', function(){ fitPage(); setTimeout(fitPage, 300); });
 window.addEventListener('resize', fitSoon);
+if (document.fonts && document.fonts.load) document.fonts.load('16px Scheherazade').then(function(){ fitPage(); setTimeout(fitPage, 60); }).catch(function(){});
+var _ro = null;
+function watchBox(){ var bx = document.getElementById('lines'); if (!bx) return; if (_ro) { try{_ro.disconnect();}catch(e){} } if (window.ResizeObserver){ _ro = new ResizeObserver(function(){ fitPage(); }); _ro.observe(bx); } }
+setTimeout(watchBox, 0);
 
 function mark(i){
   var first = null, S = playS || surah;
