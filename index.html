@@ -113,7 +113,7 @@ header{display:none}
  font-family:'Scheherazade',serif;font-size:13px;color:#0b4f3a;line-height:1.9;white-space:nowrap}
 .pill.jz{color:#8a7440}
 .ln{line-height:1.6}
-.ln.jx{display:block;white-space:nowrap;direction:rtl;text-align:right}
+.ln.jx{display:block;white-space:nowrap;direction:rtl;text-align:right;text-align-last:right}
 footer{display:none}
 .bandbar{height:auto}
 .ln.band{margin:2px 0 2px;height:auto}
@@ -362,7 +362,10 @@ function kashidaFill(box){
     var words = [].slice.call(ln.querySelectorAll('.w'));
     words.forEach(function(w){ if (w.firstChild && w.firstChild.nodeType === 3) w.firstChild.nodeValue = w.getAttribute('data-o'); });
     ln.style.wordSpacing = '0px';
-    var natural = ln.scrollWidth;
+    var _d = ln.style.display;
+    ln.style.display = 'inline-block';
+    var natural = ln.getBoundingClientRect().width;
+    ln.style.display = _d;
     if (natural > W + 1) return;
     var extra = W - natural;
     if (extra < 2) return;
